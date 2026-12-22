@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react'
-import {AudioLines, ChevronDown, ArrowDown, Disc3, LogOut, Plus, Link2, Trash2, X} from 'lucide-react'
+import {AudioLines, ChevronDown, ArrowDown, Pencil, ArrowUp, Disc3, LogOut, Plus, Link2, Trash2, X} from 'lucide-react'
 import Login from './Login'
 import './dashboard.css'
 
@@ -19,7 +19,7 @@ function clock(ms) {
 function trackID(value) {
   return value.trim().match(/^(?:https:\/\/open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|spotify:track:)?([a-zA-Z0-9]{22})(?:[?#].*)?$/)?.[1]
 }
-function SongField({song, index, change, remove, exit}) {
+function SongField({song, move, last, index, change, remove, exit}) {
   const [results, setResults] = useState([])
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(false)
@@ -48,6 +48,11 @@ function SongField({song, index, change, remove, exit}) {
     change(value)
   }
   return <div className="picker">
+    <div className="order">
+      Song {index+1}
+      <button type="button" disabled={!index} aria-label={'Move '+label+' up'} onClick={()=>move(-1)}><ArrowUp size={17}/></button>
+      <button type="button" disabled={last} aria-label={'Move '+label+' down'} onClick={()=>move(1)}><ArrowDown size={17}/></button>
+    </div>
     <div className="song">
       {selected ? <>
         <Track song={song}/>
@@ -173,6 +178,33 @@ function Dashboard({user,exit}) {
       else setError('Request failed. Refresh to check your changes.')
     }finally{setBusy(false)}
   }
+  function startEdit(chain){
+    setError('')
+    setEdit(chain)
+    setSongs(chain.tracks.map((id,key)=>({key,value:{id,name:'Loading track…'}})))
+    requestAnimationFrame(()=>document.querySelector('.desk input[name="title"]')?.focus())
+  }
+  useEffect(()=>{
+    if (!edit?.tracks) return
+    let live=true
+    async function load(){
+      for(const id of edit.tracks){
+        const info=await api('/tracks/'+encodeURIComponent(id)).catch(()=>({name:'Spotify track '+id}))
+        if (!live) return
+        setSongs(list=>list.map(item=>item.value?.id===id?{...item,value:{...info,id}}:item))
+      }
+    }
+    load()
+    return ()=>{live=false}
+  },[edit])
+  function moveSong(index,offset){
+    setSongs(list=>{
+      const next=[...list]
+      const [item]=next.splice(index,1)
+      next.splice(index+offset,0,item)
+      return next
+    })
+  }
   function save(e){
     e.preventDefault()
     const name=e.target.elements.title.value.trim()
@@ -180,8 +212,10 @@ function Dashboard({user,exit}) {
     if(!name || tracks.some(id=>!id))return setError('Name your chain and select a result or paste a link for each song.')
     if(new Set(tracks).size!==tracks.length)return setError('Use each song only once in a chain.')
     run(async()=>{
-      const chain=await api(path,'POST',{name,tracks})
-      setChains([chain,...chains]);setEdit(false);setSongs([{key:0,value:''},{key:1,value:''}])
+      const chain=edit.id
+        ? await api(path+'/'+edit.id,'PUT',{name,tracks})
+        : await api(path,'POST',{name,tracks})
+      setChains(edit.id?chains.map(c=>c.id===edit.id?chain:c):[chain,...chains]);setEdit(false);setSongs([{key:0,value:''},{key:1,value:''}])
     })
   }
   return <>
@@ -204,22 +238,24 @@ function Dashboard({user,exit}) {
         </div>
       </div>
       <div className="bar"><h2>My chains</h2>
-        <button className="mint" disabled={busy||!chains} onClick={()=>{setEdit(!edit);setError('')}}>{edit?<><X/>Cancel</>:<><Plus/>Create chain</>}</button>
+        <button className="mint" disabled={busy||!chains} onClick={()=>{setSongs([{key:0,value:''},{key:1,value:''}]);setEdit(!edit);setError('')}}>{edit?<><X/>Cancel</>:<><Plus/>Create chain</>}</button>
       </div>
-      {edit && <form onSubmit={save}>
-        <label>Chain name<input name="title" placeholder="Late night drive" required maxLength={255}/></label>
+      {edit && <form onSubmit={save}><fieldset className="draft" disabled={busy}>
+        <label>Chain name<input name="title" defaultValue={edit.name || ''} placeholder="Late night drive" required maxLength={255}/></label>
         <p>Search by song or artist, or paste a Spotify link. Add tracks in playback order.</p>
-        {songs.map(({key,value},i)=><SongField key={key} song={value} index={i} exit={exit}
+        {songs.map(({key,value},i)=><SongField key={key} song={value} move={offset=>moveSong(i,offset)} last={i===songs.length-1} index={i} exit={exit}
           change={next=>setSongs(list=>list.map(item=>item.key===key?{key,value:next}:item))}
           remove={songs.length>2?()=>setSongs(list=>list.filter(item=>item.key!==key)):null}/>)}
-        <div className="bar"><button type="button" onClick={()=>setSongs([...songs,{key:songs.at(-1).key+1,value:''}])}>+ Add song</button><button disabled={busy} className="mint">Save chain</button></div>
-      </form>}
+        <div className="bar"><button type="button" onClick={()=>setSongs([...songs,{key:Math.max(...songs.map(item=>item.key))+1,value:''}])}>+ Add song</button><button disabled={busy} className="mint">{edit.id?'Save changes':'Save chain'}</button></div>
+      </fieldset></form>}
       {error&&<p role="alert">{error}</p>}
       {!chains&&!error&&<p>Loading chains…</p>}
       {chains?.length===0&&!edit&&<p>Link two or more songs to keep a transition together.</p>}
       {chains?.map(c=><div className="chain" key={c.id}>
         <SavedChain chain={c}/>
-        <button disabled={busy} aria-label={'Delete '+c.name} onClick={()=>{if(window.confirm('Delete '+c.name+'?'))run(async()=>{await api(path+'/'+c.id,'DELETE');setChains(chains.filter(x=>x.id!==c.id))})}}><Trash2 size={19}/></button>
+        <div className="chainActions">
+        <button disabled={busy||!!edit} aria-label={'Edit '+c.name} onClick={()=>startEdit(c)}><Pencil size={18}/></button>
+        <button disabled={busy||!!edit} aria-label={'Delete '+c.name} onClick={()=>{if(window.confirm('Delete '+c.name+'?'))run(async()=>{await api(path+'/'+c.id,'DELETE');setChains(chains.filter(x=>x.id!==c.id))})}}><Trash2 size={19}/></button></div>
       </div>)}
     </div>
     <footer>Logging out ends this session. Saved chains can still run in the background.</footer>

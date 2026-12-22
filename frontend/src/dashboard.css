@@ -70,3 +70,12 @@ aside{position:absolute;top:92px;z-index:2;box-shadow:0 15px 55px #0009}
   .desk .saved a {font-size:14px;gap:8px}
   .saved li>svg {margin-left:45px}
 }
+
+.draft {border:0;margin:0;padding:0;min-width:0}
+.draft > p {margin-bottom:12px}
+.order,.chainActions {display:flex;gap:6px;align-items:center}
+.order {color:var(--mint);font-size:14px;margin:12px 0 5px}
+.order button:first-child {margin-left:auto}
+.order button,.chainActions button {padding:8px}
+.order button:disabled,.chainActions button:disabled {opacity:.35}
+@media(max-width:520px){.chainActions{flex-direction:column}}

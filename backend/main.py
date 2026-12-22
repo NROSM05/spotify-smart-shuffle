@@ -297,6 +297,44 @@ def create_chain(
     }
 
 
+@app.put("/users/{user_id}/chains/{chain_id}")
+def update_chain(
+    user_id: int,
+    chain_id: int,
+    chain_data: ChainCreate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    if user_id != current_user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot access another user's chains.",
+        )
+
+    chain = db.scalar(
+        select(Chain).where(
+            Chain.id == chain_id,
+            Chain.user_id == user_id,
+        )
+    )
+
+    if chain is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Chain not found",
+        )
+
+    tracks = chain_data.tracks
+    if not chain_data.name.strip() or len(set(tracks)) != len(tracks) or any(
+        len(t) != 22 or not t.isascii() or not t.isalnum() for t in tracks
+    ):
+        raise HTTPException(status_code=422, detail="Invalid name or track list.")
+    chain.name = chain_data.name.strip()
+    chain.tracks_json = json.dumps(tracks)
+    db.commit()
+    return {"id": chain_id, "name": chain_data.name.strip(), "tracks": tracks}
+
+
 @app.delete("/users/{user_id}/chains/{chain_id}")
 def delete_chain(
     user_id: int,
