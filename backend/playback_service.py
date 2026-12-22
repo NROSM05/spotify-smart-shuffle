@@ -18,10 +18,14 @@ def get_current_track(user, db):
         return None
 
     track = playback["item"]
+    if track.get("type", "track") != "track" or not track.get("id"):
+        return None
+    images = (track.get("album") or {}).get("images") or []
 
     return {
         "id": track["id"],
         "name": track["name"],
+        "artwork": images[0].get("url") if images else None,
         "artist": ", ".join(
             artist["name"] for artist in track["artists"]
         ),

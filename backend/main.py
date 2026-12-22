@@ -172,14 +172,22 @@ def spotify_callback(
     request.session.clear()
     request.session["user_id"] = user.id
 
-    return {
-        "message": "Spotify connected successfully!",
-        "connected": True,
-        "user": {
-            "id": spotify_user["id"],
-            "display_name": spotify_user.get("display_name"),
-        },
-    }
+    return RedirectResponse(
+        "http://127.0.0.1:5173/",
+        status_code=303,
+        headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"},
+    )
+
+
+@app.get("/auth/me")
+def session_profile(
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    user = db.get(User, current_user_id)
+    if not user or not user.refresh_token_encrypted:
+        raise HTTPException(status_code=401, detail="Reconnect Spotify.")
+    return {"id": user.id, "display_name": user.display_name or "Spotify listener"}
 
 
 @app.post("/auth/logout")
