@@ -79,3 +79,13 @@ aside{position:absolute;top:92px;z-index:2;box-shadow:0 15px 55px #0009}
 .order button,.chainActions button {padding:8px}
 .order button:disabled,.chainActions button:disabled {opacity:.35}
 @media(max-width:520px){.chainActions{flex-direction:column}}
+
+.chainActions .chainSwitch {display:flex;align-items:center;gap:6px;font-size:13px;color:#c2cdca}
+.chainSwitch span {display:block;background:#53615e;width:36px;height:20px;border-radius:12px;padding:3px;box-sizing:border-box}
+.chainSwitch span::after {content:"";display:block;width:14px;height:14px;border-radius:50%;background:white}
+.chainSwitch[aria-checked=true] {color:var(--mint)}
+.chainSwitch[aria-checked=true] span {background:var(--mint)}
+.chainSwitch[aria-checked=true] span::after {transform:translateX(16px);background:#09221c}
+@media(max-width:520px){
+  .chainActions .chainSwitch {flex-direction:column;padding:3px}
+}

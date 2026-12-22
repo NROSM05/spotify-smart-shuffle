@@ -178,6 +178,12 @@ function Dashboard({user,exit}) {
       else setError('Request failed. Refresh to check your changes.')
     }finally{setBusy(false)}
   }
+  function toggleChain(chain){
+    run(async()=>{
+      const state=await api(path+'/'+chain.id+'/enabled','PATCH',{enabled:!chain.enabled})
+      setChains(list=>list.map(c=>c.id===chain.id?{...c,enabled:state.enabled}:c))
+    })
+  }
   function startEdit(chain){
     setError('')
     setEdit(chain)
@@ -254,6 +260,11 @@ function Dashboard({user,exit}) {
       {chains?.map(c=><div className="chain" key={c.id}>
         <SavedChain chain={c}/>
         <div className="chainActions">
+        <button type="button" className="chainSwitch" role="switch" aria-checked={c.enabled}
+          aria-label={'Automatic queueing for '+c.name} disabled={busy||!!edit}
+          onClick={()=>toggleChain(c)}>
+          <span aria-hidden="true"/>{c.enabled?'On':'Off'}
+        </button>
         <button disabled={busy||!!edit} aria-label={'Edit '+c.name} onClick={()=>startEdit(c)}><Pencil size={18}/></button>
         <button disabled={busy||!!edit} aria-label={'Delete '+c.name} onClick={()=>{if(window.confirm('Delete '+c.name+'?'))run(async()=>{await api(path+'/'+c.id,'DELETE');setChains(chains.filter(x=>x.id!==c.id))})}}><Trash2 size={19}/></button></div>
       </div>)}

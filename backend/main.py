@@ -253,6 +253,7 @@ def get_user_chains(
         {
             "id": chain.id,
             "name": chain.name,
+            "enabled": chain.enabled,
             "tracks": json.loads(chain.tracks_json),
         }
         for chain in chains
@@ -293,6 +294,7 @@ def create_chain(
     return {
         "id": chain.id,
         "name": chain.name,
+        "enabled": chain.enabled,
         "tracks": chain_data.tracks,
     }
 
@@ -332,7 +334,31 @@ def update_chain(
     chain.name = chain_data.name.strip()
     chain.tracks_json = json.dumps(tracks)
     db.commit()
-    return {"id": chain_id, "name": chain_data.name.strip(), "tracks": tracks}
+    return {"id": chain_id, "name": chain_data.name.strip(), "tracks": tracks, "enabled": chain.enabled}
+
+
+class ChainState(BaseModel):
+    enabled: bool = Field(strict=True)
+
+
+@app.patch("/users/{user_id}/chains/{chain_id}/enabled")
+def set_chain_enabled(
+    user_id: int,
+    chain_id: int,
+    state: ChainState,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    if user_id != current_user_id:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    chain = db.scalar(select(Chain).where(
+        Chain.id == chain_id, Chain.user_id == current_user_id
+    ))
+    if chain is None:
+        raise HTTPException(status_code=404, detail="Chain not found.")
+    chain.enabled = state.enabled
+    db.commit()
+    return {"id": chain_id, "enabled": state.enabled}
 
 
 @app.delete("/users/{user_id}/chains/{chain_id}")

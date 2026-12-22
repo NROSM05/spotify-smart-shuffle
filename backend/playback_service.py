@@ -46,7 +46,7 @@ def queue_track(user, db, track_id: str):
 
 def find_matching_chain(user_id: int, track_id: str, db):
     chains = db.scalars(
-        select(Chain).where(Chain.user_id == user_id)
+        select(Chain).where(Chain.user_id == user_id, Chain.enabled.is_(True))
     ).all()
 
     for chain in chains:

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import LargeBinary
+from sqlalchemy import Boolean, true, LargeBinary
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, JSON
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -41,6 +41,7 @@ class Chain(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     name: Mapped[str] = mapped_column(String(255))
     tracks_json: Mapped[str] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
 
     user: Mapped["User"] = relationship(back_populates="chains")
 
