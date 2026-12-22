@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react'
-import {AudioLines, Disc3, LogOut, Plus, Link2, Trash2, X} from 'lucide-react'
+import {AudioLines, ChevronDown, ArrowDown, Disc3, LogOut, Plus, Link2, Trash2, X} from 'lucide-react'
 import Login from './Login'
 import './dashboard.css'
 
@@ -68,6 +68,45 @@ function SongField({song, index, change, remove, exit}) {
       <Track song={t}/><Plus size={18}/>
     </button>)}
   </div>
+}
+
+function SavedChain({chain}) {
+  const [songs, setSongs] = useState({})
+  const [expanded, setExpanded] = useState(false)
+
+  useEffect(() => {
+    if (!expanded) return
+    const id = chain.tracks.find(key => !(key in songs))
+    if (!id) return
+    let active = true
+    api('/tracks/' + encodeURIComponent(id))
+      .catch(() => null)
+      .then(song => {
+        if (active) setSongs(prev => ({...prev, [id]: song}))
+      })
+    return () => { active = false }
+  }, [expanded, chain.tracks, songs])
+
+  return <details className="saved" onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary><Link2 size={20}/><strong>{chain.name}</strong>
+      <span>{chain.tracks.length} songs</span><ChevronDown size={18}/>
+    </summary>
+    <ol>
+      {chain.tracks.map((id, i) => {
+        const song = songs[id]
+        return <li key={id}>
+          {i > 0 && <ArrowDown size={15} aria-hidden="true"/>}
+          <a href={'https://open.spotify.com/track/'+encodeURIComponent(id)} target="_blank" rel="noreferrer">
+            <span>{String(i+1).padStart(2,'0')}</span>
+            {song?.artwork ? <img width="52" height="52" src={song.artwork} alt=""/> : <Disc3 size={52}/>}
+            <div><strong>{song?.name || (id in songs ? 'Track unavailable' : 'Loading track…')}</strong>
+              <small>{song?.artist || 'Open in Spotify'}</small></div>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </li>
+      })}
+    </ol>
+  </details>
 }
 
 function Track({song}) {
@@ -179,9 +218,7 @@ function Dashboard({user,exit}) {
       {!chains&&!error&&<p>Loading chains…</p>}
       {chains?.length===0&&!edit&&<p>Link two or more songs to keep a transition together.</p>}
       {chains?.map(c=><div className="chain" key={c.id}>
-        <Link2/><details><summary>{c.name} · {c.tracks.length} songs</summary>
-          {c.tracks.map((id,i)=><a key={i} href={'https://open.spotify.com/track/'+encodeURIComponent(id)} target="_blank" rel="noreferrer">{i+1}. {id} ↗</a>)}
-        </details>
+        <SavedChain chain={c}/>
         <button disabled={busy} aria-label={'Delete '+c.name} onClick={()=>{if(window.confirm('Delete '+c.name+'?'))run(async()=>{await api(path+'/'+c.id,'DELETE');setChains(chains.filter(x=>x.id!==c.id))})}}><Trash2 size={19}/></button>
       </div>)}
     </div>

@@ -328,6 +328,32 @@ def delete_chain(
 
     return {"message": "Chain deleted successfully!"}
 
+@app.get("/tracks/{track_id}")
+def track_details(
+    track_id: str,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    if len(track_id) != 22 or not track_id.isascii() or not track_id.isalnum():
+        raise HTTPException(status_code=400, detail="Invalid track ID.")
+    user = db.get(User, current_user_id)
+    if not user:
+        raise HTTPException(status_code=401, detail="Reconnect Spotify.")
+    try:
+        item = get_spotify_client(user, db).track(track_id)
+    except SpotifyException as exc:
+        status = exc.http_status if exc.http_status in (403, 404, 429) else 502
+        raise HTTPException(status_code=status, detail="Track unavailable.") from None
+    except RequestException:
+        raise HTTPException(status_code=502, detail="Spotify unavailable.") from None
+    images = (item.get("album") or {}).get("images") or []
+    return {
+        "name": item.get("name"),
+        "artist": ", ".join(a["name"] for a in item.get("artists", [])),
+        "artwork": images[-1].get("url") if images else None,
+    }
+
+
 @app.get("/search/tracks")
 def search_tracks(
     q: str,

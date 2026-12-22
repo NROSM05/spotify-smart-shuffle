@@ -47,3 +47,26 @@ aside{position:absolute;top:92px;z-index:2;box-shadow:0 15px 55px #0009}
 .desk form > p {
   margin-bottom: 12px;
 }
+
+.desk .chain {align-items:flex-start}
+.saved summary,.desk .saved a {display:flex;align-items:center;gap:12px;cursor:pointer}
+.saved summary {min-height:34px;list-style:none}
+.saved summary::-webkit-details-marker {display:none}
+.saved summary svg,.saved a svg {flex:none;color:var(--mint)}
+.saved summary strong,.saved a div {flex:1;min-width:0}
+.saved summary span,.saved small,.saved a span:first-child {font-size:13px;color:#adbfbb}
+.saved[open] summary svg:last-child {transform:rotate(180deg)}
+.saved ol {list-style:none;padding:16px 0 0;margin:12px 0 0;border-top:1px solid #ffffff17}
+.saved li>svg {display:block;margin:6px 0 6px 49px;color:var(--mint)}
+.desk .saved a {padding:0;text-decoration:none;font-size:16px}
+.saved a span:first-child {width:19px;flex:none;font-variant-numeric:tabular-nums}
+.saved strong {color:#f5faf8}
+.saved small {display:block;margin-top:4px}
+.saved a:hover strong,.saved summary:hover strong {color:var(--mint)}
+@media(max-width:520px){
+  .saved summary {display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px}
+  .saved summary span {grid-column:2}
+  .saved summary svg:last-child {grid-column:3;grid-row:1}
+  .desk .saved a {font-size:14px;gap:8px}
+  .saved li>svg {margin-left:45px}
+}
