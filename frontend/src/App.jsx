@@ -19,6 +19,64 @@ function clock(ms) {
 function trackID(value) {
   return value.trim().match(/^(?:https:\/\/open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|spotify:track:)?([a-zA-Z0-9]{22})(?:[?#].*)?$/)?.[1]
 }
+function SongField({song, index, change, remove, exit}) {
+  const [results, setResults] = useState([])
+  const [status, setStatus] = useState('')
+  const [loading, setLoading] = useState(false)
+  const selected = typeof song === 'object'
+  const label = 'Song ' + (index + 1)
+  async function search() {
+    if (loading || selected || !song.trim() || trackID(song)) return
+    setLoading(true)
+    setResults([])
+    setStatus('Searching Spotify…')
+    try {
+      const data = await api('/search/tracks?q=' + encodeURIComponent(song.trim()))
+      setResults(data.tracks)
+      setStatus(data.tracks.length ? '' : 'No tracks found. Try adding the artist.')
+    } catch (err) {
+      if (err.message === '401') return exit(null)
+      setStatus(err.message === '429' ? 'Spotify is busy. Try again later or paste a link.' :
+        'Search unavailable. Paste a Spotify track link instead.')
+    } finally {
+      setLoading(false)
+    }
+  }
+  function update(value) {
+    setStatus('')
+    setResults([])
+    change(value)
+  }
+  return <div className="picker">
+    <div className="song">
+      {selected ? <>
+        <Track song={song}/>
+        <button type="button" onClick={()=>update('')}>Change</button>
+      </> : <>
+        <input aria-label={label} placeholder={label+' · Title, artist or link'} value={song}
+          maxLength={500} required disabled={loading} onChange={e=>update(e.target.value)}
+          onKeyDown={e=>{
+            if(e.key==='Enter'){ e.preventDefault(); search() }
+          }}/>
+        {trackID(song) ? <small>LINKED</small> :
+          <button type="button" disabled={loading || !song.trim()} onClick={search}>Search</button>}
+      </>}
+      {remove && <button type="button" aria-label={'Remove '+label} onClick={remove}><X/></button>}
+    </div>
+    <div role="status">{status}</div>
+    {results.map(t=><button key={t.id} type="button" className="result" onClick={()=>update(t)}>
+      <Track song={t}/><Plus size={18}/>
+    </button>)}
+  </div>
+}
+
+function Track({song}) {
+  return <div className="hit">
+    {song.artwork && <img width="48" height="48" alt="" src={song.artwork}/>}
+    <div><strong>{song.name}</strong>{[song.artist,song.album].filter(Boolean).join(' · ')}</div>
+  </div>
+}
+
 export default function App() {
   const [user,setUser] = useState()
   const [offline,setOffline] = useState(false)
@@ -42,7 +100,7 @@ function Dashboard({user,exit}) {
   const [chains,setChains]=useState(null)
   const [track,setTrack]=useState()
   const [edit,setEdit]=useState(false)
-  const [songs,setSongs]=useState(['',''])
+  const [songs,setSongs]=useState([{key:0,value:''},{key:1,value:''}])
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const [failed,setFailed]=useState(false)
@@ -79,12 +137,12 @@ function Dashboard({user,exit}) {
   function save(e){
     e.preventDefault()
     const name=e.target.elements.title.value.trim()
-    const tracks=songs.map(trackID)
-    if(!name || tracks.some(id=>!id))return setError('Enter a name and a valid Spotify track link or ID for every song.')
+    const tracks=songs.map(({value})=>typeof value==='string'?trackID(value):value.id)
+    if(!name || tracks.some(id=>!id))return setError('Name your chain and select a result or paste a link for each song.')
     if(new Set(tracks).size!==tracks.length)return setError('Use each song only once in a chain.')
     run(async()=>{
       const chain=await api(path,'POST',{name,tracks})
-      setChains([chain,...chains]);setEdit(false);setSongs(['',''])
+      setChains([chain,...chains]);setEdit(false);setSongs([{key:0,value:''},{key:1,value:''}])
     })
   }
   return <>
@@ -111,12 +169,11 @@ function Dashboard({user,exit}) {
       </div>
       {edit && <form onSubmit={save}>
         <label>Chain name<input name="title" placeholder="Late night drive" required maxLength={255}/></label>
-        <p>Paste Spotify song links in playback order.</p>
-        {songs.map((s,i)=><div className="song" key={i}>
-          <input aria-label={'Song '+(i+1)} placeholder={'Song '+(i+1)+' · Spotify link or track ID'} value={s} required onChange={e=>setSongs(songs.map((v,j)=>i===j?e.target.value:v))}/>
-          {songs.length>2&&<button aria-label="Remove song" type="button" onClick={()=>setSongs(songs.filter((_,j)=>i!==j))}><X/></button>}
-        </div>)}
-        <div className="bar"><button type="button" onClick={()=>setSongs([...songs,''])}>+ Add song</button><button disabled={busy} className="mint">Save chain</button></div>
+        <p>Search by song or artist, or paste a Spotify link. Add tracks in playback order.</p>
+        {songs.map(({key,value},i)=><SongField key={key} song={value} index={i} exit={exit}
+          change={next=>setSongs(list=>list.map(item=>item.key===key?{key,value:next}:item))}
+          remove={songs.length>2?()=>setSongs(list=>list.filter(item=>item.key!==key)):null}/>)}
+        <div className="bar"><button type="button" onClick={()=>setSongs([...songs,{key:songs.at(-1).key+1,value:''}])}>+ Add song</button><button disabled={busy} className="mint">Save chain</button></div>
       </form>}
       {error&&<p role="alert">{error}</p>}
       {!chains&&!error&&<p>Loading chains…</p>}

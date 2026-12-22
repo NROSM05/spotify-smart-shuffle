@@ -6,7 +6,9 @@ import secrets
 
 from backend.playback_service import process_current_track
 from backend.playback_service import find_matching_chain
-from backend.playback_service import get_current_track, queue_track
+from backend.playback_service import get_current_track, queue_track, get_spotify_client
+from spotipy.exceptions import SpotifyException
+from requests.exceptions import RequestException
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -325,6 +327,42 @@ def delete_chain(
     db.commit()
 
     return {"message": "Chain deleted successfully!"}
+
+@app.get("/search/tracks")
+def search_tracks(
+    q: str,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    query = q.strip()
+    if not 1 <= len(query) <= 150:
+        raise HTTPException(status_code=400, detail="Enter 1 to 150 characters.")
+    user = db.get(User, current_user_id)
+    if not user:
+        raise HTTPException(status_code=401, detail="Reconnect Spotify.")
+    try:
+        result = get_spotify_client(user, db).search(q=query, type="track", limit=5)
+    except SpotifyException as exc:
+        status = exc.http_status if exc.http_status in (403, 429) else 502
+        raise HTTPException(status_code=status, detail="Spotify search unavailable.") from None
+    except RequestException:
+        raise HTTPException(status_code=502, detail="Spotify unavailable.") from None
+
+    tracks = []
+    for item in (result.get("tracks") or {}).get("items") or []:
+        if not item or not item.get("id") or item.get("is_playable") is False:
+            continue
+        album = item.get("album") or {}
+        images = album.get("images") or []
+        tracks.append({
+            "id": item["id"],
+            "name": item["name"],
+            "artist": ", ".join(a["name"] for a in item.get("artists", [])),
+            "album": album.get("name"),
+            "artwork": images[-1].get("url") if images else None,
+        })
+    return {"tracks": tracks}
+
 
 @app.get("/playback/current")
 def current_playback(

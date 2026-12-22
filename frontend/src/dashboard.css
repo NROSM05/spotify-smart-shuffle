@@ -21,3 +21,29 @@ summary{cursor:pointer}
 header{position:relative}
 aside{position:absolute;top:92px;z-index:2;box-shadow:0 15px 55px #0009}
 @media(max-width:600px){.player{display:block}.player img{width:120px;margin-bottom:16px}.desk{margin-top:18px}.chain{padding:12px;gap:6px}.mint{font-size:14px;padding:10px 12px}.desk a{font-size:12px}}
+.picker{margin:12px 0}
+.picker input{min-width:0}
+.picker button{padding:4px;color:var(--mint)}
+.picker button:disabled{opacity:.55}
+.picker [role=status]{color:#d3deda;font-size:14px}
+.hit{display:flex;gap:12px;align-items:center;flex:1;min-width:0;text-align:left;font-size:14px;color:#b9c9c6}
+.hit strong{font-size:16px;color:white;letter-spacing:0;margin-bottom:4px;display:block}
+.result{width:100%;border-bottom:1px solid #ffffff1c;min-height:66px}
+.result:hover,.result:focus-visible{background:#203331}
+@media(max-width:600px){.picker .song{gap:5px}.picker input{padding:10px 6px}.hit{gap:6px}}
+
+.picker .song > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: fit-content;
+}
+
+.picker .song > input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.desk form > p {
+  margin-bottom: 12px;
+}
