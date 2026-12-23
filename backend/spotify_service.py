@@ -37,7 +37,9 @@ def get_spotify_user(access_token: str):
 
 def refresh_spotify_token(refresh_token: str) -> dict:
     auth = create_spotify_auth(
-        "http://127.0.0.1:8001/auth/callback"
+        os.environ["PUBLIC_URL"].rstrip("/") + "/auth/callback"
+        if os.getenv("APP_ENV") == "production"
+        else "http://127.0.0.1:8001/auth/callback"
     )
 
     auth.refresh_access_token(refresh_token)

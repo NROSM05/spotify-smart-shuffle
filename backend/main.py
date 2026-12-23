@@ -11,7 +11,8 @@ from spotipy.exceptions import SpotifyException
 from requests.exceptions import RequestException
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,8 +28,20 @@ from backend.playback_monitor import manage_playback_monitors
 
 load_dotenv()
 
+PRODUCTION = os.getenv("APP_ENV") == "production"
+ORIGIN = os.getenv("PUBLIC_URL", "").rstrip("/") if PRODUCTION else ""
+if ORIGIN and not ORIGIN.startswith("https://"):
+    raise RuntimeError("PUBLIC_URL must use HTTPS")
+MONITOR = os.getenv("ENABLE_PLAYBACK_MONITOR", "0" if PRODUCTION else "1") == "1"
+if PRODUCTION and MONITOR and not ORIGIN:
+    raise RuntimeError("Configure PUBLIC_URL before enabling playback")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if not MONITOR:
+        yield
+        return
     manager_task = asyncio.create_task(manage_playback_monitors())
 
     try:
@@ -55,12 +68,20 @@ app.add_middleware(
     cookie_name="smart_shuffle_session",
     max_age=14 * 24 * 60 * 60,
     same_site="lax",
-    https_only=False,  # Local development only
+    https_only=PRODUCTION,
     backend_type="redis",  # Selects server-side session mode
     custom_session_backend=PostgresSessionBackend(),
 )
 
-REDIRECT_URI = "http://127.0.0.1:8001/auth/callback"
+REDIRECT_URI = (ORIGIN if PRODUCTION else "http://127.0.0.1:8001") + "/auth/callback"
+if PRODUCTION:
+    app.mount("/assets", StaticFiles(directory="frontend/dist/assets"), name="assets")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "monitor_enabled": MONITOR}
+
 
 
 def get_current_user_id(request: Request) -> int:
@@ -82,6 +103,8 @@ class ChainCreate(BaseModel):
 
 @app.get("/")
 def home():
+    if PRODUCTION:
+        return FileResponse("frontend/dist/index.html", headers={"Cache-Control": "no-cache"})
     return {
         "message": "Smart Shuffle API is running!",
         "version": "2.0.0",
@@ -90,6 +113,8 @@ def home():
 
 @app.get("/auth/login")
 def spotify_login(request: Request):
+    if PRODUCTION and not ORIGIN:
+        raise HTTPException(503, "Spotify login is not configured yet.")
     auth = create_spotify_auth(REDIRECT_URI)
     state = secrets.token_urlsafe(32)
 
@@ -134,6 +159,8 @@ def spotify_callback(
             detail="Missing PKCE handshake parameters",
         )
 
+    if PRODUCTION and not ORIGIN:
+        raise HTTPException(503, "Spotify login is not configured yet.")
     auth = create_spotify_auth(REDIRECT_URI)
     auth.code_verifier = code_verifier
     auth.code_challenge = code_challenge
@@ -175,7 +202,7 @@ def spotify_callback(
     request.session["user_id"] = user.id
 
     return RedirectResponse(
-        "http://127.0.0.1:5173/",
+        "/" if PRODUCTION else "http://127.0.0.1:5173/",
         status_code=303,
         headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"},
     )
@@ -478,6 +505,8 @@ def add_track_to_queue(
     db: Session = Depends(get_db),
     current_user_id: int = Depends(get_current_user_id),
 ):
+    if PRODUCTION and not MONITOR:
+        raise HTTPException(503, "Playback automation is paused.")
     user = db.get(User, current_user_id)
 
     if user is None:
@@ -509,6 +538,8 @@ def process_playback(
     db: Session = Depends(get_db),
     current_user_id: int = Depends(get_current_user_id),
 ):
+    if PRODUCTION and not MONITOR:
+        raise HTTPException(503, "Playback automation is paused.")
     user = db.get(User, current_user_id)
 
     if user is None:

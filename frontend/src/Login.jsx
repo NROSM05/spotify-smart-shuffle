@@ -3,7 +3,7 @@ import {AudioLines, ArrowUpRight, ArrowRight, Link2, SkipForward, Shuffle} from 
 import './index.css'
 
 const tracks = ['Last Light', 'Afterglow', 'Midnight Drive']
-const api = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001').replace(/\/$/, '')
+const api = import.meta.env.VITE_SAME_ORIGIN === "1" ? "" : (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001').replace(/\/$/, '')
 
 export default function Login(){
   const [i,setIndex] = useState(0)

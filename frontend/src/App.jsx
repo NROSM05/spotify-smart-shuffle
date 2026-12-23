@@ -4,7 +4,7 @@ import Login from './Login'
 import './dashboard.css'
 
 async function api(path, method='GET', data) {
-  const r = await fetch('/api'+path, {
+  const r = await fetch((import.meta.env.VITE_SAME_ORIGIN === '1' ? '' : '/api')+path, {
     method, cache:'no-store',
     headers: data ? {'Content-Type':'application/json'} : {},
     body: JSON.stringify(data)
