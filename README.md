@@ -1,139 +1,126 @@
-# 🎧 Spotify Smart Shuffle
+# Smart Shuffle
 
-A Python-based Spotify playback automation tool that preserves seamless transitions between songs, even when shuffle is enabled.
+Keep favourite song transitions together while shuffling a playlist. Build an ordered chain like **Metro Spider → I Can't Save You**, then let Smart Shuffle watch for the first track and add the second to your Spotify queue.
 
-Built using the **Spotify Web API**, **Spotipy**, and **Docker**, and deployed to **Northflank** for continuous cloud-based operation.
+**[Try the interactive demo](https://http--smart-shuffle-api--tzhznbbdy86m.code.run/?demo=1)** · [Open the app](https://http--smart-shuffle-api--tzhznbbdy86m.code.run/) · [CI runs](https://github.com/NROSM05/spotify-smart-shuffle/actions/workflows/smart-shuffle.yml)
 
-## The Problem
+## Try it in 30 seconds
 
-Some songs are designed to flow directly into one another, creating seamless transitions across an album. However, enabling Spotify's shuffle feature can separate these tracks and disrupt the intended listening experience.
+The demo runs entirely in your browser with fictional tracks. No Spotify account is required. It simulates queue changes without playing audio.
 
-Spotify Smart Shuffle solves this by automatically detecting when a configured song is playing and adding its intended successor to the playback queue.
+1. With **Last Light** selected, switch **Night drive** off. Watch **Afterglow** disappear from the queue preview.
+2. Switch the chain back on and click **Next song**. The simulator advances to **Afterglow** and suggests **Midnight Drive**.
+3. Build your own chain or edit a sample. Refresh to restore the original tracks and chains.
 
-This allows listeners to enjoy shuffled music while preserving their favorite transitions.
+![Smart Shuffle demo showing Last Light, its suggested follow-up Afterglow, and three switchable chains](docs/demo.png)
 
-## 🎬 Demo
+## Live playback
 
-Watch Smart Shuffle automatically detect a song, queue its
-transition track, and play the songs seamlessly.
+Sign in with an authorised Spotify account, search for songs or paste Spotify track links, and save tracks in playback order. You can reorder tracks, edit chains, or disable a transition without deleting it.
 
-https://github.com/user-attachments/assets/3657e1bf-0436-426a-a498-5e293d1c3307
+With monitoring enabled, the server keeps checking playback after you close the dashboard. For a chain A → B → C, it queues B when A plays, then checks again when B starts. Paused playback and the last track in a chain trigger no addition.
 
-## Features
+**Queue behaviour.** The app checks the queue returned by Spotify before adding a track. If B already appears anywhere in that queue, it skips the addition. Existing queued songs can still play first. The app does not rearrange them or control crossfade timing.
 
-- **Automatic playback monitoring** — Checks Spotify playback to detect the currently playing track.
-- **Custom song chains** — Configure two or more tracks in a specific order using Spotify track IDs.
-- **Automatic queue management** — Adds the next track in a chain to the Spotify playback queue.
-- **Duplicate prevention** — Checks the upcoming queue before adding a track.
-- **Multi-track transitions** — Supports sequences spanning multiple songs.
-- **API error handling** — Handles Spotify API errors, rate limits, and temporary network failures.
-- **Playback diagnostics** — Logs detected tracks and periodic playback-status heartbeats.
-- **Cloud deployment** — Runs continuously on Northflank without requiring a local computer.
+## Architecture
 
-## Tech Stack
-
-| Technology | Purpose |
-|---|---|
-| Python | Core application logic |
-| Spotify Web API | Playback monitoring and queue management |
-| Spotipy | Python integration with Spotify |
-| OAuth 2.0 (PKCE) | Spotify user authorization |
-| JSON | Song-chain configuration |
-| Docker | Application containerization |
-| Northflank | Cloud hosting and deployment |
-| GitHub | Version control and source management |
-
-## How It Works
-
-1. The application authenticates with Spotify using OAuth 2.0 PKCE.
-2. It loads the configured song chains from `chains.json`.
-3. It polls Spotify's playback API approximately every 10 seconds.
-4. When a configured track is detected, it identifies the next track in the chain.
-5. It checks the playback queue to avoid adding a duplicate.
-6. If necessary, it adds the successor track to the Spotify queue.
-7. The process continues while the application is running.
-
-### Example
-
-A configured chain might look like:
-
-**Metro Spider → I Can't Save You (Interlude)**
-
-When *Metro Spider* begins playing, the application automatically queues *I Can't Save You (Interlude)*, preserving the intended transition during shuffle playback.
-
-## Project Structure
-
-```text
-spotify-smart-shuffle/
-├── smart_shuffle.py     # Playback monitoring and queue automation
-├── chains.json          # Configurable song transitions
-├── requirements.txt     # Python dependencies
-├── Dockerfile           # Container configuration
-├── .gitignore           # Excluded local files
-└── README.md            # Project documentation
+```mermaid
+flowchart LR
+    UI[React dashboard] -->|HTTPS| API[FastAPI]
+    API -->|Sessions and chains| DB[(PostgreSQL)]
+    API -->|PKCE login and track search| SP[Spotify Web API]
+    API -->|Starts when enabled| M[Playback monitor]
+    M -->|Read enabled chains| DB
+    M -->|Check playback and queue tracks| SP
 ```
 
-## Configuration
+- **React and Vite** provide the dashboard and a separate browser-only simulator.
+- **FastAPI and Spotipy** handle Spotify OAuth with PKCE. The backend stores sessions in PostgreSQL and encrypts Spotify tokens with Fernet.
+- **SQLAlchemy and Alembic** manage user data, chains and schema revisions. Chain operations check ownership against the signed-in user.
+- **Northflank** runs the web container. Neon hosts PostgreSQL. The production image serves the compiled frontend and API from the same origin.
 
-Song transitions are defined in `chains.json`:
+## Run the demo locally
 
-```json
-{
-  "chains": [
-    {
-      "name": "Metro Spider → I Can't Save You",
-      "tracks": [
-        "2VtgzixdB967bHDNu5A1nh",
-        "2N9LEu6Pf8nDcp3GjWJT1Z"
-      ]
-    }
-  ]
-}
+Use Node.js 22 and npm. From the repository root, run
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run dev
 ```
 
-Each chain contains an ordered list of Spotify track IDs. The application automatically generates the corresponding track-to-track transition rules.
+Open [the local demo](http://127.0.0.1:5173/?demo=1). You can stop here to explore the simulator.
 
-## Authentication and Deployment
+## Run with Spotify
 
-The application uses Spotify OAuth 2.0 PKCE for authorization.
+Keep Vite running. In a second terminal, use Python 3.12 and a dedicated local PostgreSQL database. The following commands use PowerShell.
 
-- **Local development:** Spotify authorization is handled through a browser-based login flow.
-- **Cloud deployment:** The application uses environment variables for its Spotify client ID and refresh token.
-- **Hosting:** The application is containerized with Docker and deployed to Northflank.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
 
-Authentication tokens and credentials must never be committed to the repository.
+Register `http://127.0.0.1:8001/auth/callback` in your [Spotify developer dashboard](https://developer.spotify.com/dashboard). Use an account authorised for your Spotify app with access to queue controls.
 
-### Requirements
+Generate two independent keys locally.
 
-- Python 3.10+
-- Spotify Premium account
-- Spotify Developer application with an appropriate redirect URI
-- Dependencies listed in `requirements.txt`
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
 
-This repository currently represents a personal-use implementation, not a hosted multi-user service. Running a separate instance requires Spotify developer configuration and authorization.
+Create a root `.env` file with the first output as the session secret and the second as the encryption key. Replace the placeholders and keep this file private.
 
-## Current Limitations
+```dotenv
+APP_ENV=development
+SPOTIFY_CLIENT_ID=your_client_id
+SESSION_SECRET_KEY=first_output
+TOKEN_ENCRYPTION_KEY=second_output
+DATABASE_URL=postgresql+psycopg2://user:password@127.0.0.1:5432/smart_shuffle
+ENABLE_PLAYBACK_MONITOR=0
+```
 
-- Playback detection relies on periodic API polling.
-- Spotify API responses and queue behavior can occasionally affect transition reliability.
-- The application currently supports one authorized Spotify account per running instance.
-- Song chains are configured manually through JSON rather than a graphical interface.
+### Initialise the database
 
-## Future Improvements
+**New, empty database only.** The first migration assumes an existing schema. Create the current tables from the models and mark the database at the current revision.
 
-- Web-based interface for creating and managing song chains.
-- Multi-user support with individual Spotify authorization.
-- Improved playback synchronization and queue verification.
-- More detailed monitoring and diagnostics.
+```powershell
+python -c "from backend.database import engine; from backend.models import Base; Base.metadata.create_all(engine)"
+python -m alembic stamp head
+```
 
-Any public or commercial deployment would require compliance with Spotify's developer policies and applicable access restrictions.
+**Existing database with an Alembic revision.** Back up the database before upgrading. Run the following commands instead of the first-time setup.
 
-## Project Status
+```powershell
+python -m alembic current
+python -m alembic upgrade head
+```
 
-**Functional personal-use prototype — deployed and tested.**
+### Start the API
 
-The application is actively used with custom song chains, automatic cloud execution, and playback diagnostics.
+```powershell
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001
+```
 
----
+Open [the dashboard](http://127.0.0.1:5173/) and sign in. Vite forwards API requests to port 8001. To test automatic queueing, first stop any other monitor for the same Spotify account, set `ENABLE_PLAYBACK_MONITOR=1` and restart the API.
 
-*An independent personal project, not affiliated with or endorsed by Spotify.*
+## Tests and deployment
+
+```sh
+python -m unittest discover -s tests -v
+npm --prefix frontend run build
+docker build -f Dockerfile.web -t smart-shuffle .
+```
+
+GitHub Actions runs the backend tests and frontend build. The tests cover login and OAuth state, access restrictions, chain updates, disabled chains, paused playback and duplicate prevention.
+
+For a hosted deployment, use the repository root as the build context and `Dockerfile.web` as the Dockerfile. Expose HTTP port 8000 behind HTTPS.
+
+1. Configure the runtime variables above with production credentials, a persistent encryption key and the hosted PostgreSQL connection string. Preserve the database provider's TLS parameters.
+2. Set `APP_ENV=production` and `PUBLIC_URL` to the public HTTPS origin without a trailing slash. Register that origin followed by `/auth/callback` in Spotify.
+3. Prepare the database from a checkout containing the Alembic files. Start with monitoring disabled and verify login and chain access.
+4. Run one worker and one replica when monitoring is enabled. Stop any previous monitor before switching on the new one.
+
+`GET /health` reports service status and the monitor setting. Verify database access by loading saved chains and test queueing separately with an active Spotify device.
+
+Independent project by [Nour Osman](https://github.com/NROSM05). Spotify has no affiliation with this project.
