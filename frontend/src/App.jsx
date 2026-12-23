@@ -3,7 +3,12 @@ import {AudioLines, ChevronDown, ArrowDown, Pencil, ArrowUp, Disc3, LogOut, Plus
 import Login from './Login'
 import './dashboard.css'
 
+import {DemoPlayer, sampleRequest} from './Demo'
+
+const demo = new URLSearchParams(window.location.search).get('demo') === '1'
+
 async function api(path, method='GET', data) {
+  if(demo)return sampleRequest(path,method,data)
   const r = await fetch((import.meta.env.VITE_SAME_ORIGIN === '1' ? '' : '/api')+path, {
     method, cache:'no-store',
     headers: data ? {'Content-Type':'application/json'} : {},
@@ -26,7 +31,7 @@ function SongField({song, move, last, index, change, remove, exit}) {
   const selected = typeof song === 'object'
   const label = 'Song ' + (index + 1)
   async function search() {
-    if (loading || selected || !song.trim() || trackID(song)) return
+    if (loading || selected || !song.trim() || (!demo && trackID(song))) return
     setLoading(true)
     setResults([])
     setStatus('Searching Spotify…')
@@ -58,12 +63,12 @@ function SongField({song, move, last, index, change, remove, exit}) {
         <Track song={song}/>
         <button type="button" onClick={()=>update('')}>Change</button>
       </> : <>
-        <input aria-label={label} placeholder={label+' · Title, artist or link'} value={song}
+        <input aria-label={label} placeholder={label+(demo?' · Title or artist':' · Title, artist or link')} value={song}
           maxLength={500} required disabled={loading} onChange={e=>update(e.target.value)}
           onKeyDown={e=>{
             if(e.key==='Enter'){ e.preventDefault(); search() }
           }}/>
-        {trackID(song) ? <small>LINKED</small> :
+        {!demo && trackID(song) ? <small>LINKED</small> :
           <button type="button" disabled={loading || !song.trim()} onClick={search}>Search</button>}
       </>}
       {remove && <button type="button" aria-label={'Remove '+label} onClick={remove}><X/></button>}
@@ -76,6 +81,7 @@ function SongField({song, move, last, index, change, remove, exit}) {
 }
 
 function SavedChain({chain}) {
+  const Row=demo?'div':'a'
   const [songs, setSongs] = useState({})
   const [expanded, setExpanded] = useState(false)
 
@@ -101,13 +107,13 @@ function SavedChain({chain}) {
         const song = songs[id]
         return <li key={id}>
           {i > 0 && <ArrowDown size={15} aria-hidden="true"/>}
-          <a href={'https://open.spotify.com/track/'+encodeURIComponent(id)} target="_blank" rel="noreferrer">
+          <Row className="trackRow" {...(demo?{}:{href:'https://open.spotify.com/track/'+encodeURIComponent(id),target:'_blank',rel:'noreferrer'})}>
             <span>{String(i+1).padStart(2,'0')}</span>
             {song?.artwork ? <img width="52" height="52" src={song.artwork} alt=""/> : <Disc3 size={52}/>}
             <div><strong>{song?.name || (id in songs ? 'Track unavailable' : 'Loading track…')}</strong>
-              <small>{song?.artist || 'Open in Spotify'}</small></div>
-            <span aria-hidden="true">↗</span>
-          </a>
+              <small>{song?.artist || (demo?'':'Open in Spotify')}</small></div>
+            {!demo && <span aria-hidden="true">↗</span>}
+          </Row>
         </li>
       })}
     </ol>
@@ -149,6 +155,7 @@ function Dashboard({user,exit}) {
   const [busy,setBusy]=useState(false)
   const [failed,setFailed]=useState(false)
   useEffect(()=>{
+    if(demo)return
     let live=true, timer
     async function poll(){
       try {
@@ -215,20 +222,27 @@ function Dashboard({user,exit}) {
     e.preventDefault()
     const name=e.target.elements.title.value.trim()
     const tracks=songs.map(({value})=>typeof value==='string'?trackID(value):value.id)
+    if(demo && songs.some(s=>typeof s.value==='string'))return setError('Select each song from the sample results.')
     if(!name || tracks.some(id=>!id))return setError('Name your chain and select a result or paste a link for each song.')
     if(new Set(tracks).size!==tracks.length)return setError('Use each song only once in a chain.')
     run(async()=>{
       const chain=edit.id
         ? await api(path+'/'+edit.id,'PUT',{name,tracks})
         : await api(path,'POST',{name,tracks})
+      if(demo && edit.id)chain.enabled=edit.enabled
       setChains(edit.id?chains.map(c=>c.id===edit.id?chain:c):[chain,...chains]);setEdit(false);setSongs([{key:0,value:''},{key:1,value:''}])
     })
   }
   return <>
     <header><strong><AudioLines size={32}/>Smart Shuffle</strong>
-      <button onClick={()=>run(async()=>{await api('/auth/logout','POST');exit(null)})} disabled={busy}><LogOut size={17}/>Log out</button>
+      {demo?<a className="exitDemo" href="/">Exit demo</a>:<button onClick={()=>run(async()=>{await api('/auth/logout','POST');exit(null)})} disabled={busy}><LogOut size={17}/>Log out</button>}
     </header>
     <div className="desk">
+      {demo?<><small>INTERACTIVE DEMO</small>
+        <h1>Try Smart Shuffle</h1>
+        <p>Switch off Night drive to see the queue change, or build your own chain. Sample songs only. Refresh to reset.</p>
+        <DemoPlayer chains={chains}/>
+      </>:<>
       <small>YOUR LIBRARY</small>
       <h1>Hi, {user.display_name}.</h1>
       <div className="player">
@@ -243,12 +257,13 @@ function Dashboard({user,exit}) {
           </>:<p>{failed?'Retrying shortly…':'Play a song on Spotify to see it here.'}</p>}
         </div>
       </div>
+      </>}
       <div className="bar"><h2>My chains</h2>
         <button className="mint" disabled={busy||!chains} onClick={()=>{setSongs([{key:0,value:''},{key:1,value:''}]);setEdit(!edit);setError('')}}>{edit?<><X/>Cancel</>:<><Plus/>Create chain</>}</button>
       </div>
       {edit && <form onSubmit={save}><fieldset className="draft" disabled={busy}>
         <label>Chain name<input name="title" defaultValue={edit.name || ''} placeholder="Late night drive" required maxLength={255}/></label>
-        <p>Search by song or artist, or paste a Spotify link. Add tracks in playback order.</p>
+        <p>{demo?'Search for Solstice, Iris Vale or North Pier and select songs in playback order.':'Search by song or artist, or paste a Spotify link. Add tracks in playback order.'}</p>
         {songs.map(({key,value},i)=><SongField key={key} song={value} move={offset=>moveSong(i,offset)} last={i===songs.length-1} index={i} exit={exit}
           change={next=>setSongs(list=>list.map(item=>item.key===key?{key,value:next}:item))}
           remove={songs.length>2?()=>setSongs(list=>list.filter(item=>item.key!==key)):null}/>)}
@@ -269,6 +284,6 @@ function Dashboard({user,exit}) {
         <button disabled={busy||!!edit} aria-label={'Delete '+c.name} onClick={()=>{if(window.confirm('Delete '+c.name+'?'))run(async()=>{await api(path+'/'+c.id,'DELETE');setChains(chains.filter(x=>x.id!==c.id))})}}><Trash2 size={19}/></button></div>
       </div>)}
     </div>
-    <footer>Logging out ends this session. Saved chains can still run in the background.</footer>
+    <footer>{demo?'Simulation only · No audio or Spotify connection':'Logging out ends this session. Saved chains can still run in the background.'}</footer>
   </>
 }

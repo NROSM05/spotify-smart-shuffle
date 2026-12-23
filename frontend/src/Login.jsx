@@ -18,7 +18,8 @@ export default function Login(){
         <small><Shuffle size={16}/> SMART SHUFFLE 2.0</small>
         <h1>Shuffle on.<br/><em>Flow intact.</em></h1>
         <p>Keep your favourite transitions together. Link songs once and let them play in order, even on shuffle.</p>
-        <a href={api+'/auth/login'}>Connect with Spotify <ArrowUpRight size={21}/></a>
+        <div className="entry"><a href={api+'/auth/login'}>Connect with Spotify <ArrowUpRight size={21}/></a>
+        <a className="tryDemo" href="/?demo=1">Explore demo <ArrowRight size={17}/></a></div>
       </section>
       <article aria-label="Example track chain">
         <div className={'art art'+i}>
