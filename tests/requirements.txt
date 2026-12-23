@@ -1,8 +1,0 @@
-fastapi>=0.115,<1
-pydantic>=2,<3
-sqlalchemy>=2,<3
-cryptography>=43
-python-dotenv>=1,<2
-spotipy>=2.25,<3
-starlette-session
-itsdangerous>=2,<3
