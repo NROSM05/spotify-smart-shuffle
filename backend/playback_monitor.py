@@ -32,7 +32,7 @@ def process_user_playback(user_id: int):
 
         if track and track["is_playing"]:
             previous_progress = last_seen_progress.get(user_id)
-            current_progress = track["progress_ms"]
+            current_progress = track.get("progress_ms")
 
             previous_track_id = last_seen_track_ids.get(user_id)
             current_track_id = track["id"]
@@ -44,12 +44,14 @@ def process_user_playback(user_id: int):
             playback_restarted = (
                 not track_changed
                 and previous_progress is not None
+                and current_progress is not None
                 and current_progress < previous_progress - 3000
             )
 
             if playback_restarted:
                 print(f"User {user_id}: playback restarted")
-            last_seen_progress[user_id] = current_progress
+            if track_changed or current_progress is not None:
+                last_seen_progress[user_id] = current_progress
 
         if not track or not track["is_playing"]:
             last_seen_progress.pop(user_id, None)
@@ -76,7 +78,13 @@ async def manage_playback_monitors():
 
     try:
         while True:
-            user_ids = await asyncio.to_thread(get_monitorable_user_ids)
+            try:
+                user_ids = await asyncio.to_thread(get_monitorable_user_ids)
+            except Exception as exc:
+                # An unavailable database does not mean every user signed out.
+                print(f"Monitor refresh failed ({type(exc).__name__}), retrying in 10s")
+                await asyncio.sleep(10)
+                continue
             active_user_ids = set(user_ids)
 
             for user_id in list(monitor_tasks):
