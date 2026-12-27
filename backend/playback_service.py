@@ -1,4 +1,5 @@
 import spotipy
+from requests.exceptions import ConnectionError, Timeout
 
 from backend.spotify_service import get_valid_spotify_token
 import json
@@ -31,7 +32,7 @@ def get_current_track(user, db):
         ),
         "is_playing": playback["is_playing"],
         "timestamp": playback.get("timestamp"),
-        "progress_ms": playback["progress_ms"],
+        "progress_ms": playback.get("progress_ms"),
         "duration_ms": track["duration_ms"],
     }
 
@@ -75,7 +76,18 @@ def process_current_track(user, db, track=None):
         return {"status": "no_match"}
 
     spotify = get_spotify_client(user, db)
-    queue = spotify.queue()
+    retried = False
+    try:
+        queue = spotify.queue()
+    except (Timeout, ConnectionError):
+        # Retry only the read. Playback may have moved on during the timeout.
+        retried = True
+        queue = spotify.queue()
+
+    if retried or "currently_playing" in queue:
+        current = queue.get("currently_playing") or {}
+        if current.get("id") != track["id"]:
+            return {"status": "playback_changed"}
 
     queued_track_ids = {
         item["id"]
