@@ -12,14 +12,15 @@ export default function Login(){
     <header><strong><AudioLines size={32}/>Smart Shuffle</strong>
       <button aria-expanded={help} onClick={()=>setHelp(!help)}>How it works</button>
     </header>
-    {help && <aside>Connect Spotify and choose songs in order. When the first song plays, Smart Shuffle adds the next one to your queue. Try the example below without changing your playback.</aside>}
+    {help && <aside>Save two or more songs in order. When one plays, Smart Shuffle queues the next unless it’s already in your queue. Songs you queued manually can play first. Switch off a chain to stop future additions, even after you log out.</aside>}
     <main>
       <section>
         <small><Shuffle size={16}/> SMART SHUFFLE 2.0</small>
         <h1>Shuffle on.<br/><em>Flow intact.</em></h1>
-        <p>Keep your favourite transitions together. Link songs once and let them play in order, even on shuffle.</p>
+        <p>Pair two songs. When the first plays on shuffle, Smart Shuffle adds the second to your Spotify queue.</p>
         <div className="entry"><a href={api+'/auth/login'}>Connect with Spotify <ArrowUpRight size={21}/></a>
         <a className="tryDemo" href="/?demo=1">Explore demo <ArrowRight size={17}/></a></div>
+        <div className="demoNote">Try the demo without signing in or changing your queue.</div>
       </section>
       <article aria-label="Example track chain">
         <div className={'art art'+i}>

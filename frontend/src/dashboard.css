@@ -98,3 +98,12 @@ aside{position:absolute;top:92px;z-index:2;box-shadow:0 15px 55px #0009}
 .demoControls select {padding:12px;border:1px solid #496762;border-radius:12px;color:white;background:#101b1a;font:inherit;max-width:100%}
 .saved div.trackRow {cursor:default}
 @media(max-width:520px){.exitDemo{padding:10px;font-size:13px}.entry{justify-content:center}.preview h2{font-size:25px}}
+
+.demoNote{font-size:14px;line-height:1.5;color:#b8cbc5;margin-top:16px}
+.desk .firstPair{border:1px solid #59eab144;border-radius:20px;padding:clamp(18px,4vw,28px);background:#10231f;margin-bottom:16px}
+.desk .firstPair h2{font-size:23px;margin:0 0 12px}
+.firstPair ol{padding-left:1.4em;line-height:1.5}
+.firstPair li{padding-left:5px;margin:8px 0}
+.firstPair li::marker{color:var(--mint);font-weight:bold}
+.desk .firstPair p{font-size:15px;line-height:1.5;color:#bfd1cb;margin:12px 0 0}
+.desk .firstPair a{display:inline-flex;text-decoration:underline;text-underline-offset:4px;white-space:normal}
