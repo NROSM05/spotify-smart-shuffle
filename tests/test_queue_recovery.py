@@ -63,3 +63,43 @@ class QueueRecoveryTests(unittest.TestCase):
         self.spotify.queue.return_value = {"currently_playing": {"id": "C"}, "queue": []}
         self.assertEqual(self.process()["status"], "playback_changed")
         self.spotify.add_to_queue.assert_not_called()
+
+
+class QueueTransportTests(unittest.TestCase):
+    def test_service_unavailable_does_not_repeat_queue_post(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+
+        from spotipy.exceptions import SpotifyException
+
+        posts = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                posts.append(self.path)
+                self.send_response(503 if len(posts) == 1 else 204)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            worker = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
+            worker.start()
+            try:
+                create_client = service.get_spotify_client
+
+                def local_client(*args, **kwargs):
+                    client = create_client(*args, **kwargs)
+                    client.prefix = f"http://127.0.0.1:{server.server_port}/"
+                    return client
+
+                with patch.object(service, "get_valid_spotify_token", return_value="fake"), \
+                     patch.object(service, "get_spotify_client", local_client), \
+                     patch.dict(os.environ, {"NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}):
+                    with self.assertRaises(SpotifyException):
+                        service.queue_track(Mock(), Mock(), "a" * 22)
+                self.assertEqual(len(posts), 1)
+            finally:
+                server.shutdown()
+                worker.join()

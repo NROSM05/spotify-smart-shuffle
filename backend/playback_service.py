@@ -7,8 +7,11 @@ from sqlalchemy import select
 from backend.models import Chain
 
 
-def get_spotify_client(user, db):
+def get_spotify_client(user, db, *, queue_write=False):
     access_token = get_valid_spotify_token(user, db)
+    if queue_write:
+        # A transient response can arrive after Spotify accepted the addition.
+        return spotipy.Spotify(auth=access_token, retries=0, status_retries=0)
     return spotipy.Spotify(auth=access_token)
 
 def get_current_track(user, db):
@@ -37,7 +40,7 @@ def get_current_track(user, db):
     }
 
 def queue_track(user, db, track_id: str):
-    spotify = get_spotify_client(user, db)
+    spotify = get_spotify_client(user, db, queue_write=True)
 
     spotify.add_to_queue(
         f"spotify:track:{track_id}"
