@@ -3,7 +3,8 @@ import {AudioLines, ChevronDown, ArrowDown, Pencil, ArrowUp, Disc3, LogOut, Plus
 import Login from './Login'
 import './dashboard.css'
 
-import {DemoPlayer, sampleRequest} from './Demo'
+import {DemoPlayer} from './Demo'
+import {sampleRequest} from './demoData'
 
 const demo = new URLSearchParams(window.location.search).get('demo') === '1'
 
@@ -141,12 +142,13 @@ export default function App() {
     return ()=>{active=false}
   },[])
   if(user===undefined)return <p>Checking Spotify session…</p>
-  if(!user)return <>{offline && <div role="alert">Session unavailable. Check FastAPI on port 8001 and refresh.</div>}<Login/></>
+  if(!user)return <>{offline && <div role="alert">We couldn’t check your Spotify connection. Refresh to try again or explore the demo.</div>}<Login/></>
   return <Dashboard user={user} exit={setUser}/>
 }
 
 function Dashboard({user,exit}) {
   const path='/users/'+user.id+'/chains'
+  const [firstChainId,setFirstChainId]=useState(null)
   const [chains,setChains]=useState(null)
   const [track,setTrack]=useState()
   const [edit,setEdit]=useState(false)
@@ -230,9 +232,11 @@ function Dashboard({user,exit}) {
         ? await api(path+'/'+edit.id,'PUT',{name,tracks})
         : await api(path,'POST',{name,tracks})
       if(demo && edit.id)chain.enabled=edit.enabled
+      if(!demo && !edit.id && chains.length===0)setFirstChainId(chain.id)
       setChains(edit.id?chains.map(c=>c.id===edit.id?chain:c):[chain,...chains]);setEdit(false);setSongs([{key:0,value:''},{key:1,value:''}])
     })
   }
+  const firstChain=chains?.find(c=>c.id===firstChainId)
   return <>
     <header><strong><AudioLines size={32}/>Smart Shuffle</strong>
       {demo?<a className="exitDemo" href="/">Exit demo</a>:<button onClick={()=>run(async()=>{await api('/auth/logout','POST');exit(null)})} disabled={busy}><LogOut size={17}/>Log out</button>}
@@ -271,7 +275,23 @@ function Dashboard({user,exit}) {
       </fieldset></form>}
       {error&&<p role="alert">{error}</p>}
       {!chains&&!error&&<p>Loading chains…</p>}
-      {chains?.length===0&&!edit&&<p>Link two or more songs to keep a transition together.</p>}
+      {!edit && chains?.length===0 && (demo
+        ? <p>Choose Create chain to pair two sample songs.</p>
+        : <section className="firstPair">
+            <h2>Try your first pair</h2>
+            <ol>
+              <li>Choose <span style={{fontWeight:700}}>Create chain</span> and give your pair a name.</li>
+              <li>Pick two songs in the order you want to hear them, then save.</li>
+              <li>Play the first song in Spotify and check your queue for the second.</li>
+            </ol>
+            <p>Songs you queued manually can play first. For a back-to-back test, start with an empty manual queue.</p>
+          </section>)}
+      {!edit && firstChain?.enabled && <section className="firstPair" role="status">
+        <h2>Your first chain is on</h2>
+        <p>Start the first song in Spotify, then check your queue. Songs already in the queue keep their place.</p>
+        <a href={'https://open.spotify.com/track/'+encodeURIComponent(firstChain.tracks[0])} target="_blank" rel="noreferrer">Open first song in Spotify ↗</a>
+        <p>Switch this chain off to stop future additions. Logging out leaves it on.</p>
+      </section>}
       {chains?.map(c=><div className="chain" key={c.id}>
         <SavedChain chain={c}/>
         <div className="chainActions">
