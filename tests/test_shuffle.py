@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -53,7 +53,8 @@ class ShuffleTests(unittest.TestCase):
 
     @patch.object(api, "create_spotify_auth")
     def test_wrong_oauth_state(self, auth):
-        req = SimpleNamespace(session={"spotify_oauth_state": "expected"})
+        req = Request({"type": "http", "headers": [], "query_string": b"",
+                       "session": {"spotify_oauth_state": "expected"}})
         with self.assertRaises(HTTPException) as error:
             api.spotify_callback(req, "code", "other", self.db)
         self.assertEqual(error.exception.status_code, 400)
@@ -62,8 +63,11 @@ class ShuffleTests(unittest.TestCase):
     @patch.object(api, "get_spotify_user", return_value={"id": "listener"})
     @patch.object(api, "create_spotify_auth")
     def test_login(self, auth, profile):
-        req = SimpleNamespace(session=dict(spotify_oauth_state="ok",
-            spotify_code_verifier="proof", spotify_code_challenge="challenge"))
+        req = Request({
+            "type": "http", "headers": [(b"accept", b"text/html")], "query_string": b"",
+            "session": dict(spotify_oauth_state="ok", spotify_code_verifier="proof",
+                            spotify_code_challenge="challenge"),
+        })
         auth.return_value.get_access_token.return_value = "access"
         auth.return_value.cache_handler.token_info = dict(
             access_token="access", refresh_token="refresh", expires_at=2000000000)

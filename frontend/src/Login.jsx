@@ -5,7 +5,15 @@ import './index.css'
 const tracks = ['Last Light', 'Afterglow', 'Midnight Drive']
 const api = import.meta.env.VITE_SAME_ORIGIN === "1" ? "" : (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001').replace(/\/$/, '')
 
+const loginMessages = new Map([
+  ['#login-cancelled', 'Spotify sign-in was cancelled. You can reconnect or explore the demo.'],
+  ['#login-expired', 'We couldn’t verify this sign-in. Choose Connect with Spotify to start again.'],
+  ['#login-restricted', 'Spotify denied access. Check that you’re using the account invited to the beta. If you still need an invitation, you can explore the demo.'],
+  ['#login-failed', 'We couldn’t finish connecting to Spotify. Try again in a moment or explore the demo.']
+])
+
 export default function Login(){
+  const message = loginMessages.get(window.location.hash)
   const [i,setIndex] = useState(0)
   const [help,setHelp] = useState(false)
   return <>
@@ -18,6 +26,7 @@ export default function Login(){
         <small><Shuffle size={16}/> SMART SHUFFLE 2.0</small>
         <h1>Shuffle on.<br/><em>Flow intact.</em></h1>
         <p>Pair two songs. When the first plays on shuffle, Smart Shuffle adds the second to your Spotify queue.</p>
+        {message && <div role="alert" style={{borderLeft:'3px solid var(--mint)',padding:'8px 16px',lineHeight:1.5,marginBottom:18}}>{message}</div>}
         <div className="entry"><a href={api+'/auth/login'}>Connect with Spotify <ArrowUpRight size={21}/></a>
         <a className="tryDemo" href="/?demo=1">Explore demo <ArrowRight size={17}/></a></div>
         <div className="demoNote">Try the demo without signing in or changing your queue.</div>

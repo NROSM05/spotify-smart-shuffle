@@ -7,7 +7,7 @@ import secrets
 from backend.playback_service import process_current_track
 from backend.playback_service import find_matching_chain
 from backend.playback_service import get_current_track, queue_track, get_spotify_client
-from spotipy.exceptions import SpotifyException
+from spotipy.exceptions import SpotifyException, SpotifyOauthError
 from requests.exceptions import RequestException
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -127,6 +127,15 @@ def spotify_login(request: Request):
     return RedirectResponse(url=authorization_url)
 
 
+def login_result(fragment=""):
+    home_url = "/" if PRODUCTION else "http://127.0.0.1:5173/"
+    return RedirectResponse(
+        home_url + fragment,
+        status_code=303,
+        headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"},
+    )
+
+
 @app.get("/auth/callback")
 def spotify_callback(
     request: Request,
@@ -135,29 +144,28 @@ def spotify_callback(
     db: Session = Depends(get_db),
 ):
     expected_state = request.session.pop("spotify_oauth_state", None)
+    code_verifier = request.session.pop("spotify_code_verifier", None)
+    code_challenge = request.session.pop("spotify_code_challenge", None)
+    browser = "text/html" in request.headers.get("accept", "")
 
-    if not expected_state or not state or not secrets.compare_digest(
+    if not expected_state or not state or not state.isascii() or not secrets.compare_digest(
         expected_state, state
     ):
+        if browser:
+            return login_result("#login-expired")
         raise HTTPException(
             status_code=400,
             detail="Invalid OAuth state",
         )
 
-    if not code:
-        raise HTTPException(
-            status_code=400,
-            detail="Missing Spotify authorization code",
-        )
-
-    code_verifier = request.session.pop("spotify_code_verifier", None)
-    code_challenge = request.session.pop("spotify_code_challenge", None)
-
-    if not code_verifier or not code_challenge:
-        raise HTTPException(
-            status_code=400,
-            detail="Missing PKCE handshake parameters",
-        )
+    error = request.query_params.get("error")
+    if error is not None:
+        return login_result("#login-cancelled" if error == "access_denied" else "#login-failed")
+    if not code or not code_verifier or not code_challenge:
+        if browser:
+            return login_result("#login-expired")
+        detail = "Missing PKCE handshake parameters" if code else "Missing Spotify authorization code"
+        raise HTTPException(status_code=400, detail=detail)
 
     if PRODUCTION and not ORIGIN:
         raise HTTPException(503, "Spotify login is not configured yet.")
@@ -165,16 +173,18 @@ def spotify_callback(
     auth.code_verifier = code_verifier
     auth.code_challenge = code_challenge
 
-    access_token = auth.get_access_token(code, check_cache=False)
-
-    token_info = getattr(auth.cache_handler, "token_info", None)
-    if not token_info or not token_info.get("refresh_token"):
-        raise HTTPException(
-            status_code=500,
-            detail="Spotify token information is incomplete.",
-    )
-
-    spotify_user = get_spotify_user(access_token)
+    try:
+        access_token = auth.get_access_token(code, check_cache=False)
+        token_info = getattr(auth.cache_handler, "token_info", None)
+        if not token_info or not token_info.get("refresh_token"):
+            if browser:
+                return login_result("#login-failed")
+            raise HTTPException(500, "Spotify token information is incomplete.")
+        spotify_user = get_spotify_user(access_token)
+    except SpotifyException as exc:
+        return login_result("#login-restricted" if exc.http_status == 403 else "#login-failed")
+    except (SpotifyOauthError, RequestException):
+        return login_result("#login-failed")
 
     user = db.scalar(
         select(User).where(User.spotify_id == spotify_user["id"])
@@ -201,11 +211,7 @@ def spotify_callback(
     request.session.clear()
     request.session["user_id"] = user.id
 
-    return RedirectResponse(
-        "/" if PRODUCTION else "http://127.0.0.1:5173/",
-        status_code=303,
-        headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"},
-    )
+    return login_result()
 
 
 @app.get("/auth/me")
