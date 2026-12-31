@@ -123,4 +123,21 @@ For a hosted deployment, use the repository root as the build context and `Docke
 
 `GET /health` reports service status and the monitor setting. Verify database access by loading saved chains and test queueing separately with an active Spotify device.
 
+### Diagnosing missed transitions
+
+The monitor retries a timed-out or disconnected queue read once immediately.
+If both reads fail, the current track cannot be confirmed, or the queue list is
+missing, it defers one check to the next poll. That poll checks playback,
+the enabled chain and the queue again. It makes at most one queue read for
+recovery. A pause or track change discards the pending check. A new playback
+or a restart is handled separately. Pending checks are local to one worker.
+
+Filter service logs for `playback phase=`. An initial `action=defer` means no
+write was attempted. Count `phase=recovery status=queued` for successful
+recovery writes and `already_queued` for avoided duplicates.
+`playback_changed` means the tracks differed. A recovery with `action=stop`
+ends the attempt. A `write_outcome_unknown` may already have reached Spotify.
+Never automatically repeat that write. Queue acceptance cannot establish
+the order actually heard. These events omit song names and account IDs.
+
 Independent project by [Nour Osman](https://github.com/NROSM05). Spotify has no affiliation with this project.
