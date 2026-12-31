@@ -66,7 +66,8 @@ def find_matching_chain(user_id: int, track_id: str, db):
 
     return None
 
-def process_current_track(user, db, track=None):
+def process_current_track(user, db, track=None, *, monitor_pass=None):
+    """Only the monitor can defer a failed read. Direct API calls keep their original behavior."""
     if track is None:
         track = get_current_track(user, db)
 
@@ -83,14 +84,27 @@ def process_current_track(user, db, track=None):
     try:
         queue = spotify.queue()
     except (Timeout, ConnectionError):
-        # Retry only the read. Playback may have moved on during the timeout.
+        if monitor_pass == "recovery":
+            return {"status": "queue_read_failed"}
         retried = True
-        queue = spotify.queue()
+        try:
+            queue = spotify.queue()
+        except (Timeout, ConnectionError):
+            if monitor_pass == "initial":
+                return {"status": "queue_read_failed"}
+            raise
 
-    if retried or "currently_playing" in queue:
+    if monitor_pass and not isinstance(queue, dict):
+        return {"status": "queue_unconfirmed"}
+    if retried or monitor_pass or "currently_playing" in queue:
         current = queue.get("currently_playing") or {}
+        if monitor_pass and (not isinstance(current, dict) or not current.get("id")):
+            return {"status": "playback_unconfirmed"}
         if current.get("id") != track["id"]:
             return {"status": "playback_changed"}
+
+    if monitor_pass and not isinstance(queue.get("queue"), list):
+        return {"status": "queue_unconfirmed"}
 
     queued_track_ids = {
         item["id"]
@@ -104,7 +118,14 @@ def process_current_track(user, db, track=None):
             "next_track_id": match["next_track_id"],
         }
 
-    result = queue_track(user, db, match["next_track_id"])
+    # A failed write response does not tell us whether Spotify accepted it.
+    # Never classify it as a read failure, even when the exception type matches.
+    try:
+        result = queue_track(user, db, match["next_track_id"])
+    except (Timeout, ConnectionError):
+        if monitor_pass:
+            return {"status": "write_outcome_unknown"}
+        raise
 
     return {
         "status": "queued",
